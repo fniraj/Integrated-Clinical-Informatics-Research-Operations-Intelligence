@@ -2,13 +2,109 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 import plotly.express as px
+from io import BytesIO
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import (
+    SimpleDocTemplate, Paragraph, Spacer,
+    Table, TableStyle, LongTable
+)
+from xml.sax.saxutils import escape
 
 st.set_page_config(
     page_title="Clinical Informatics Intelligence Platform",
     page_icon="🏥",
     layout="wide"
 )
+def generate_pdf(title, summary, tables):
 
+    buffer = BytesIO()
+
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(A4),
+        rightMargin=30,
+        leftMargin=30,
+        topMargin=30,
+        bottomMargin=30
+    )
+
+    styles = getSampleStyleSheet()
+    story = []
+
+    story.append(Paragraph(
+        "Integrated Clinical Informatics Platform",
+        styles["Title"]
+    ))
+
+    story.append(Paragraph(
+        escape(title), styles["Heading1"]
+    ))
+
+    story.append(Spacer(1, 12))
+
+    for item in summary:
+        story.append(Paragraph(
+            escape(str(item)), styles["Normal"]
+        ))
+        story.append(Spacer(1, 5))
+
+    for heading, dataframe in tables:
+
+        story.append(Spacer(1, 15))
+        story.append(Paragraph(
+            escape(heading), styles["Heading2"]
+        ))
+
+        if dataframe.empty:
+            story.append(Paragraph(
+                "No records available.", styles["Normal"]
+            ))
+            continue
+
+        rows = [
+            [Paragraph(escape(str(c)), styles["Normal"])
+             for c in dataframe.columns]
+        ]
+
+        for row in dataframe.fillna("").values:
+            rows.append([
+                Paragraph(escape(str(value)), styles["Normal"])
+                for value in row
+            ])
+
+        table = LongTable(
+            rows,
+            repeatRows=1,
+            colWidths=[doc.width / len(dataframe.columns)]
+                      * len(dataframe.columns)
+        )
+
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.lightblue),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1),
+             [colors.white, colors.whitesmoke])
+        ]))
+
+        story.append(table)
+
+    story.append(Spacer(1, 15))
+
+    story.append(Paragraph(
+        "Synthea-generated sample clinical records. "
+        "For research and demonstration only. "
+        "Not clinically validated for patient care.",
+        styles["Italic"]
+    ))
+
+    doc.build(story)
+
+    buffer.seek(0)
+
+    return buffer.getvalue()
 data_path = Path(__file__).resolve().parent / "data" / "cleaned"
 
 @st.cache_data
@@ -376,7 +472,31 @@ if module == "Clinical Trial Feasibility":
         file_name="trial_feasibility_cohort.csv",
         mime="text/csv"
     )
+    st.download_button(
+        "Download PDF Report",
+        data=generate_pdf(
+            "Clinical Trial Feasibility Report",
+            [
+                f"Target Condition: {selected_disease}",
+                f"Eligible Age Range: {age_range}",
+                f"Gender: {gender}",
+                f"Reference Date: {reference_date.date()}",
+                f"Exclude Deceased: {exclude_deceased}",
+                f"Total Population: {total}",
+                f"Condition-Matched Patients: {matched}",
+                f"Potentially Eligible Patients: {qualified}",
+                f"Eligibility Rate: {eligibility_rate:.2f}%",
+                "Preliminary screening, not confirmed trial eligibility."
+            ],
+            [
+                ("Potential Recruitment Cohort", recruitment)
+            ]
+        ),
+        file_name="trial_feasibility_report.pdf",
+        mime="application/pdf"
+    )
 
+    st.caption("Open the downloaded PDF and press Ctrl + P to print.")
     st.caption(
         f"Screening reference date: {reference_date.date()}. "
         "Results represent preliminary screening based on "
@@ -589,7 +709,48 @@ if module == "Clinical Decision Support":
         "represent current clinical status. This prototype does not "
         "provide diagnoses or treatment recommendations."
     )
+    st.download_button(
+        "Download Patient Clinical PDF Report",
+        data=generate_pdf(
+            "Patient Clinical Decision Support Report",
+            [
+                f"Patient ID: {patient_id}",
+                f"Age at Reference Date: {age}",
+                f"Gender: {patient['GENDER']}",
+                f"Reference Date: {reference_date.date()}",
+                f"Clinical Encounters: {len(patient_encounters)}",
+                f"Recorded Conditions: {patient_conditions['CODE'].nunique()}",
+                f"Medication Records: {len(patient_medications)}",
+                f"Allergy Records: {len(patient_allergies)}",
+                f"Clinical Observations: {len(patient_observations)}",
+                f"Clinical Screening Alerts: {len(alerts)}",
+                f"Death Date Recorded: {pd.notna(patient['DEATHDATE'])}",
+                "No recorded allergies does not confirm absence of allergies.",
+                "No screening alerts does not establish normal clinical status.",
+                "Historical observations may not reflect current clinical status."
+            ],
+            [
+                ("Clinical History",
+                 patient_conditions[["START", "STOP", "DESCRIPTION"]]),
 
+                ("Medication History",
+                 patient_medications[["START", "STOP", "DESCRIPTION"]]),
+
+                ("Recorded Allergies",
+                 patient_allergies[["DESCRIPTION", "TYPE", "CATEGORY"]]),
+
+                ("Latest Clinical Observations",
+                 latest[["DATE", "DESCRIPTION", "VALUE", "UNITS"]]),
+
+                ("Clinical Screening Alerts",
+                 pd.DataFrame(alerts))
+            ]
+        ),
+        file_name="patient_clinical_report.pdf",
+        mime="application/pdf"
+    )
+
+    st.caption("Open the downloaded PDF and press Ctrl + P to print.")
     st.stop()
 
 if module == "Patient Safety & Medication Intelligence":
@@ -842,7 +1003,38 @@ if module == "Patient Safety & Medication Intelligence":
         "drug interactions or adverse drug reactions. "
         "This prototype requires clinical validation."
     )
+    st.download_button(
+        "Download Medication Safety PDF Report",
+        data=generate_pdf(
+            "Patient Medication Safety Report",
+            [
+                f"Patient ID: {selected_patient}",
+                f"Reference Date: {reference_date.date()}",
+                f"Total Medication Records in Dataset: {len(meds):,}",
+                f"Patients with Active Medications: {active_meds['PATIENT'].nunique():,}",
+                f"Population Polypharmacy Flags: {len(polypharmacy):,}",
+                f"Distinct Active Patient Medications: {active_count}",
+                f"Recorded Patient Allergies: {len(patient_allergies)}",
+                f"Polypharmacy Screening Flag: {'Yes' if active_count >= 5 else 'No'}",
+                "Screening threshold: five or more distinct active medication codes.",
+                "Medication activity is estimated from recorded dates.",
+                "Absence of allergy records does not confirm absence of allergies.",
+                "Screening flags do not establish drug interactions or adverse drug reactions."
+            ],
+            [
+                ("Active Medication Records",
+                 patient_meds[["START", "STOP", "CODE", "DESCRIPTION"]]),
 
+                ("Patient Allergy Profile",
+                 patient_allergies[["DESCRIPTION", "TYPE", "CATEGORY",
+                                    "DESCRIPTION1", "SEVERITY1"]])
+            ]
+        ),
+        file_name="patient_medication_safety_report.pdf",
+        mime="application/pdf"
+    )
+
+    st.caption("Open the downloaded PDF and press Ctrl + P to print.")
     st.stop()
 
 if module == "Healthcare Operations & Financial Analytics":
@@ -1084,7 +1276,36 @@ if module == "Healthcare Operations & Financial Analytics":
         "patient payments. These results do not establish "
         "hospital revenue, profitability or quality of care."
     )
+    st.download_button(
+        "Download Financial PDF Report",
+        data=generate_pdf(
+            "Healthcare Operations & Financial Report",
+            [
+                f"Selected Year: {selected_year}",
+                f"Encounter Type: {selected_type}",
+                f"Total Encounter Claim Cost: ${total_cost:,.2f}",
+                f"Total Payer Coverage: ${payer_coverage:,.2f}",
+                f"Estimated Uncovered Cost: ${uncovered_cost:,.2f}",
+                f"Total Clinical Encounters: {len(filtered):,}",
+                f"Average Encounter Cost: ${average_cost:,.2f}" if pd.notna(average_cost) else "Average Encounter Cost: N/A",
+                f"Payer Coverage Rate: {coverage_rate:.2f}%",
+                "Financial amounts are expressed in USD.",
+                "Uncovered costs do not necessarily represent actual patient payments.",
+                "Results do not establish hospital revenue or profitability."
+            ],
+            [
+                ("Encounter-Level Financial Summary",
+                 cost_by_type.round(2)),
 
+                ("Top 20 Organizations by Encounter Volume",
+                 organization_summary.head(20).round(2))
+            ]
+        ),
+        file_name="healthcare_financial_report.pdf",
+        mime="application/pdf"
+    )
+
+    st.caption("Open the downloaded PDF and press Ctrl + P to print.")
     st.stop()
 if module != "Healthcare Intelligence Overview":
     st.header(module)
