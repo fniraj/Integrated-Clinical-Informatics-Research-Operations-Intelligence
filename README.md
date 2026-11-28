@@ -331,3 +331,28 @@ GitHub: https://github.com/fniraj
 ## Disclaimer
 
 This project is developed for research, educational, and technical demonstration purposes. It is not intended to replace professional clinical judgment or provide independent medical diagnoses or treatment recommendations.
+
+## Dataset Setup and Application Execution
+
+The processed clinical datasets are provided in `cleaned.zip`.
+
+1. Download or clone this repository.
+2. Create a folder named `data` in the project directory.
+3. Extract `cleaned.zip` into the `data` folder.
+4. Ensure that the CSV files are located inside `data/cleaned/`.
+5. Install the required Python libraries:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+6. Launch the application:
+
+   ```bash
+   python -m streamlit run app.py
+   ```
+
+7. Open http://localhost:8501 in your browser.
+
+
+
