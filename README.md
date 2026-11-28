@@ -354,5 +354,18 @@ The processed clinical datasets are provided in `cleaned.zip`.
 
 7. Open http://localhost:8501 in your browser.
 
+8. ## Downloadable PDF Reports
+
+The platform supports dynamic, printable PDF reports generated using ReportLab.
+
+- Clinical Trial Feasibility Report
+- Patient Clinical Decision Support Report
+- Patient Medication Safety Report
+- Healthcare Operations & Financial Report
+
+Reports reflect selected dashboard filters and patient records, including relevant clinical and financial summaries, detailed tables, and research-use disclaimers.
+
+
+
 
 
